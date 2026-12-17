@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.pyc
+
+# local preview / build artefacts
+.wrangler/
+.dev.vars
+.edge-prof*/
+.chrome-prof*/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
