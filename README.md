@@ -44,31 +44,95 @@
 
 ## 部署到 Cloudflare Pages
 
-### 方式一：Git 集成（推荐）
+### 方式一：Git 集成（推荐，可自动持续部署）
 
-1. Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git**
-2. 选择仓库 `Master-in/genshin-album`
-3. 构建配置：
-   - Framework preset：**None**
-   - Build command：**留空**
-   - Build output directory：**`public`**
-4. Save and Deploy
+1. 打开 <https://dash.cloudflare.com> → 左侧 **Workers & Pages**
+2. 点 **Create** → 切到 **Pages** 标签 → **Connect to Git**
+3. 授权 GitHub，选择仓库 `Master-in/genshin-album` → **Begin setup**
+4. 构建配置按下面填写：
 
-> `functions/` 必须与 `public/` 同级（仓库根目录），Pages 会自动把
-> `functions/api/[[path]].js` 注册为 `/api/*` 的 Function。
+   | 项目 | 值 |
+   | --- | --- |
+   | Project name | `genshin-album`（决定域名前缀） |
+   | Production branch | `main` |
+   | Framework preset | **None** |
+   | Build command | **留空** |
+   | Build output directory | **`public`** |
 
-### 方式二：命令行直接上传
+5. 点 **Save and Deploy**，等 1～3 分钟
+6. 完成后访问 `https://genshin-album.pages.dev`
+
+> **关键**：`functions/` 必须留在仓库根目录（与 `public/` 同级）。
+> Cloudflare 会自动把 `functions/api/[[path]].js` 注册成 `/api/*` 的 Function，
+> 章节数据就靠它返回。如果只上传 `public/` 的内容而丢掉 `functions/`，
+> 页面能打开但书廊是空的。
+
+### 方式二：命令行直接上传（最快）
 
 ```bash
+# 首次会打开浏览器让你登录 Cloudflare
 npx wrangler pages deploy public --project-name genshin-album
 ```
 
-### 本地预览
+仓库里已经有 `wrangler.toml`，所以也可以直接：
 
 ```bash
-node tools/preview.mjs 8788
-# 打开 http://127.0.0.1:8788/
+npx wrangler pages deploy
 ```
+
+> `wrangler pages deploy` 会**自动查找当前工作目录下的 `functions/`** 并一起构建上传
+> （源码里是 `customFunctionsDirectory || path.join(process.cwd(), "functions")`），
+> 所以只要在仓库根目录执行，Function 就会生效。部署日志里出现
+> `Compiled Worker successfully` 即表示 Function 已被识别。
+>
+> 若在别的目录执行，需要用 `--cwd` 指到仓库根目录，否则会找不到 `functions/`。
+
+### 方式三：Dashboard 直接拖拽
+
+适合不想装工具的情况：
+
+1. **Workers & Pages → Create → Pages → Upload assets**
+2. 项目名填 `genshin-album`
+3. 把 `public` 文件夹整个拖进去 → **Deploy**
+
+> ⚠️ 拖拽上传**不包含** `functions/`，`/api/*` 会返回 404，书廊打不开。
+> 仅适合只想看入口页和 3D 场景的情况。需要完整功能请用方式一或方式二。
+
+### 本地预览
+
+两种方式，任选：
+
+```bash
+# 1) 轻量预览（无需安装依赖，模拟 Pages + /api）
+node tools/preview.mjs 8788
+
+# 2) 真实 Pages 运行时（workerd，与线上一致，含 _headers）
+npx wrangler pages dev --port 8788
+```
+
+然后打开 <http://127.0.0.1:8788/>。
+
+> Windows 下如果 `wrangler pages dev` 报
+> `CreateDirectory: 拒绝访问; path = miniflare-email-store`，
+> 是 workerd 无法写系统临时目录导致的，指定一个工作目录内的临时目录即可：
+>
+> ```powershell
+> $env:TMPDIR="$PWD\.wrangler-runtime"; $env:TMP=$env:TMPDIR; $env:TEMP=$env:TMPDIR
+> npx wrangler pages dev --port 8788
+> ```
+
+### 部署前自检
+
+```bash
+# 产物应该是 177 个文件、约 58.5 MB
+python tools/build.py --src ../genshin-album-work/raw --out public
+```
+
+已确认符合 Pages 限制：
+
+- 单文件上限 25 MiB —— 最大文件 5.2 MB（背景音乐）✓
+- 单次部署文件数上限 20,000 —— 实际 177 个 ✓
+- 单次部署体积上限 25 GiB —— 实际 58.5 MB ✓
 
 ---
 

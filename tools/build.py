@@ -152,13 +152,17 @@ def clean_index(text: str) -> str:
 
 HEADERS = """\
 # Cloudflare Pages response headers
+#
+# 注意：Cloudflare Pages 的 _headers 规则是「累加」而非「覆盖」，
+# 所以根路径规则里不能写 Cache-Control，否则会和下面的规则叠加成两个值。
+# 这里只放通用安全头，缓存策略交给各子目录/文件规则。
 
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=()
-  Cache-Control: public, max-age=0, must-revalidate
 
+# 带内容哈希的静态资源，可长期缓存
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
@@ -170,6 +174,19 @@ HEADERS = """\
 
 /medias/*
   Cache-Control: public, max-age=31536000, immutable
+
+# 入口页与业务脚本需要每次校验
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index_*.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/styles_*.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/vendors_*.js
+  Cache-Control: public, max-age=0, must-revalidate
 """
 
 

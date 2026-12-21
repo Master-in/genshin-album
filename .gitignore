@@ -1,14 +1,18 @@
-# dependencies
+﻿# dependencies
 node_modules/
+package-lock.json
 .pnpm-store/
 __pycache__/
 *.pyc
 
 # local preview / build artefacts
 .wrangler/
+.wrangler-runtime/
 .dev.vars
 .edge-prof*/
 .chrome-prof*/
+.login-prof/
+.test-prof/
 *.log
 
 # OS
