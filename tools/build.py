@@ -264,6 +264,16 @@ def main() -> int:
     shutil.copy2(os.path.join(loc, "entry", "share-cover.png"),
                  os.path.join(out, "assets", "og", "share-cover.png"))
 
+    # 2b. chapter reading data captured from the logged-in event API
+    #     (assets-src/ holds the mirrored pages + their localised JSON snapshot)
+    assets_src = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets-src")
+    chapters_src = os.path.join(assets_src, "chapters")
+    if os.path.isdir(chapters_src):
+        shutil.copytree(chapters_src, os.path.join(out, "assets", "chapters"))
+    data_src = os.path.join(assets_src, "data")
+    if os.path.isdir(data_src):
+        shutil.copytree(data_src, os.path.join(out, "assets", "data"))
+
     # 3. strip analytics bootstrap from index.html
     index_path = os.path.join(out, "index.html")
     with open(index_path, "r", encoding="utf-8", errors="surrogateescape") as fh:

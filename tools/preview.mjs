@@ -2,10 +2,10 @@
 /**
  * Tiny local preview server that mimics the deployed Cloudflare Pages setup:
  *  - serves files from ./public
- *  - proxies /api/* to https://act-hk4e-api.mihoyo.com/event/e20261204album/*
+ *  - /api/* returns the bundled data snapshots (assets/data/*.json)
+ *  - unknown API paths proxy to https://act-hk4e-api.mihoyo.com/event/e20261204album/*
  *
  * Usage: node tools/preview.mjs [port]
- * (Set HTTPS_PROXY / HTTP_PROXY when the network requires a proxy.)
  */
 import http from "node:http";
 import fs from "node:fs";
@@ -34,21 +34,31 @@ const MIME = {
   ".ttf": "font/ttf",
 };
 
-/** 未登录时的兜底数据（与 functions/api/[[path]].js 保持一致） */
-const FALLBACK = {
-  index: {
-    retcode: 0,
-    message: "OK",
-    data: {
-      entries: { bookshelf: true, notifications: true },
-      permissions: { bookshelf: true, notifications: true },
-    },
-  },
-  "chapter/list": { retcode: 0, message: "OK", data: { chapters: [] } },
+/** 本地数据快照（与 functions/api/[[path]].js 保持一致） */
+const SNAPSHOTS = {
+  index: "index.json",
+  "chapter/list": "chapters.json",
 };
 
 async function proxy(req, res, url) {
   const apiPath = url.pathname.replace(/^\/api\/?/, "");
+
+  // 1. 本地快照优先
+  const snapshot = SNAPSHOTS[apiPath];
+  if (snapshot && req.method === "GET") {
+    const p = path.join(root, "assets", "data", snapshot);
+    if (fs.existsSync(p)) {
+      res.writeHead(200, {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+      });
+      fs.createReadStream(p).pipe(res);
+      return;
+    }
+  }
+
+  // 2. 回退官方接口
   const target = `${UPSTREAM}/${apiPath}${url.search}`;
   const headers = {
     accept: req.headers.accept || "*/*",
@@ -62,21 +72,6 @@ async function proxy(req, res, url) {
   try {
     const upstream = await fetch(target, { method: req.method, headers });
     const text = await upstream.text();
-    if (fallback) {
-      try {
-        const json = JSON.parse(text);
-        if (!json || json.retcode !== 0) {
-          res.writeHead(200, {
-            "content-type": "application/json; charset=utf-8",
-            "cache-control": "no-store",
-          });
-          res.end(JSON.stringify(fallback));
-          return;
-        }
-      } catch (e) {
-        /* keep upstream body */
-      }
-    }
     res.writeHead(upstream.status, {
       "content-type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
       "access-control-allow-origin": "*",
@@ -84,14 +79,6 @@ async function proxy(req, res, url) {
     });
     res.end(text);
   } catch (err) {
-    if (fallback) {
-      res.writeHead(200, {
-        "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
-      });
-      res.end(JSON.stringify(fallback));
-      return;
-    }
     res.writeHead(502, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ retcode: -1, message: String(err), data: null }));
   }

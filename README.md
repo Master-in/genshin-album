@@ -26,11 +26,14 @@
 │  │  ├─ entry/                # 入口页 logo、标语、分享图、扫码图
 │  │  ├─ browser-tips/         # 浏览器兼容提示页插图
 │  │  ├─ icon/                 # favicon / apple-touch-icon
-│  │  └─ og/                   # 分享封面
+│  │  ├─ og/                   # 分享封面
+│  │  ├─ chapters/             # 「旅行者」「派蒙」正文页 + 封面 + BGM
+│  │  └─ data/                 # /api/* 的本地数据快照
 │  ├─ vendor/                  # 本地化的第三方 SDK 与社交分享图标
 │  └─ _headers                 # Cloudflare Pages 响应头
 ├─ functions/
 │  └─ api/[[path]].js          # Pages Function：/api/* 反向代理（带离线兜底）
+├─ assets-src/                 # 章节正文的源文件（构建时复制进 public/assets）
 ├─ tools/
 │  ├─ build.py                 # 从原始镜像重新生成本项目
 │  └─ preview.mjs              # 本地预览服务器（模拟 Pages + /api）
@@ -84,7 +87,8 @@ node tools/preview.mjs 8788
 | 分享图标（37 张） | `fastcdn.mihoyo.com/static-resource-v2/...` | `/vendor/social/*` |
 | APM 埋点 SDK | `act.mihoyo.com/common/event/...` | 从 `index.html` 移除 |
 | h5log 统计 SDK | `webstatic.mihoyo.com/dora/...` | 本地空实现 stub |
-| 活动接口 | `act-hk4e-api.mihoyo.com/event/e20261204album` | `/api/*`（Pages Function 代理） |
+| 活动接口 | `act-hk4e-api.mihoyo.com/event/e20261204album` | `/api/*`（返回本地数据快照） |
+| 章节正文（20 页） | `fastcdn.mihoyo.com/.../upload/*.jpg` | `/assets/chapters/ch{1,2}/*.jpg` |
 
 全部改动都是**字符串级替换**，未改动打包结构与业务代码，页面表现与原站一致。
 
@@ -96,11 +100,36 @@ cookie，因此本项目：
 
 - 把 `styles_*.js` 中的 `checkLogin` 直接返回 `true`，跳过通行证弹窗；
 - 在 `index.html` 中隐藏顶栏的「登录」入口；
-- `/api/*` 在未登录（上游返回 `retcode: -100`）或网络异常时回退到最小可用数据，
-  保证「剥开果壳 → 主场景 → 纪念书廊」整条流程可以正常浏览。
+- `/api/index`、`/api/chapter/list` 直接返回随站点部署的本地数据快照，
+  页面无需任何登录即可完整浏览。
 
-> 注意：登录后才由服务端下发的「纪念书廊」章节正文（图片页）并不包含在前端
-> 资源包里，因此书廊内没有章节内容，这是静态镜像的固有限制。
+---
+
+## 章节正文
+
+`assets-src/` 保存了从登录态活动接口抓取的原始数据与页面图，构建时复制到
+`public/assets/`：
+
+```
+assets-src/
+├─ chapters/
+│  ├─ ch1/   # 旅行者篇：12 页正文 + 封面/图标/BGM
+│  └─ ch2/   # 派蒙篇：  8 页正文 + 封面/图标
+└─ data/
+   ├─ chapters.json   # /api/chapter/list 的本地快照
+   └─ index.json      # /api/index 的本地快照
+```
+
+页面图原为 4961×7016（单张最大 7.8 MB），已等比缩放到 2768×3915、
+JPEG quality 88 并启用 progressive，整体从 84 MB 降到 23 MB，阅读画质依然充足。
+
+| 章节 | 正文页数 | 封面 | 图标 | BGM |
+| --- | --- | --- | --- | --- |
+| 旅行者 | 12 | ✓ | ✓ | ✓ |
+| 派蒙 | 8 | ✓ | — | — |
+
+第 3、4 章在原站即为空内容（2027-01-15 才开放），书廊中显示为「未解锁」状态，
+与原站一致。
 
 ---
 
