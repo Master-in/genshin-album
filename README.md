@@ -30,9 +30,10 @@
 │  │  ├─ chapters/             # 「旅行者」「派蒙」正文页 + 封面 + BGM
 │  │  └─ data/                 # /api/* 的本地数据快照
 │  ├─ vendor/                  # 本地化的第三方 SDK 与社交分享图标
-│  └─ _headers                 # Cloudflare Pages 响应头
+│  ├─ _headers                 # Cloudflare Pages 响应头
+│  └─ _routes.json             # 仅 /api/* 走 Function，静态资源直出
 ├─ functions/
-│  └─ api/[[path]].js          # Pages Function：/api/* 反向代理（带离线兜底）
+│  └─ api/[[path]].js          # Pages Function：返回 /api/* 的本地数据快照
 ├─ assets-src/                 # 章节正文的源文件（构建时复制进 public/assets）
 ├─ tools/
 │  ├─ build.py                 # 从原始镜像重新生成本项目
@@ -44,23 +45,35 @@
 
 ## 部署到 Cloudflare Pages
 
+> ⚠️ **必须建 Pages 项目，不能建 Worker 项目。**
+> 如果你在 Dashboard 里建的是 **Worker**（部署命令是 `npx wrangler deploy`），
+> 那 `functions/` 目录**不会被识别**，`/api/*` 会一直是 404，点击「剥开果壳」没反应。
+> Workers 和 Pages 是两种产品，不能原地互转，需要新建一个 Pages 项目。
+> 判断方法：访问 `/index.html`，Pages 返回 **308**，Workers 返回 **307**。
+
 ### 方式一：Git 集成（推荐，可自动持续部署）
 
 1. 打开 <https://dash.cloudflare.com> → 左侧 **Workers & Pages**
-2. 点 **Create** → 切到 **Pages** 标签 → **Connect to Git**
-3. 授权 GitHub，选择仓库 `Master-in/genshin-album` → **Begin setup**
-4. 构建配置按下面填写：
+2. 点 **Create**
+3. **关键**：在弹窗里**切换到 `Pages` 标签页**，然后选 **Connect to Git**
+   （默认停在 `Workers` 标签，直接下一步会建错成 Worker）
+4. 授权 GitHub，选择仓库 `Master-in/genshin-album` → **Begin setup**
+5. 构建配置按下面填写：
 
    | 项目 | 值 |
    | --- | --- |
    | Project name | `genshin-album`（决定域名前缀） |
    | Production branch | `main` |
    | Framework preset | **None** |
-   | Build command | **留空** |
+   | Build command | **留空**（重要：不要填 `npx wrangler deploy`） |
    | Build output directory | **`public`** |
+   | Root directory | **留空 / `/`**（必须是仓库根，否则找不到 `functions/`） |
 
-5. 点 **Save and Deploy**，等 1～3 分钟
-6. 完成后访问 `https://genshin-album.pages.dev`
+6. 点 **Save and Deploy**，等 1～3 分钟
+7. 完成后访问 `https://genshin-album.pages.dev`
+
+> 构建日志里应该出现 `Compiled Worker successfully` 和
+> `Parsed N valid header rules`，**不应该**出现任何 `wrangler deploy` 字样。
 
 > **关键**：`functions/` 必须留在仓库根目录（与 `public/` 同级）。
 > Cloudflare 会自动把 `functions/api/[[path]].js` 注册成 `/api/*` 的 Function，
@@ -74,18 +87,15 @@
 npx wrangler pages deploy public --project-name genshin-album
 ```
 
-仓库里已经有 `wrangler.toml`，所以也可以直接：
-
-```bash
-npx wrangler pages deploy
-```
-
 > `wrangler pages deploy` 会**自动查找当前工作目录下的 `functions/`** 并一起构建上传
 > （源码里是 `customFunctionsDirectory || path.join(process.cwd(), "functions")`），
 > 所以只要在仓库根目录执行，Function 就会生效。部署日志里出现
 > `Compiled Worker successfully` 即表示 Function 已被识别。
 >
 > 若在别的目录执行，需要用 `--cwd` 指到仓库根目录，否则会找不到 `functions/`。
+>
+> ⚠️ 这里必须用 **`pages deploy`**，不是 `deploy`。后者是 Worker 命令，
+> 会报 `Missing entry-point to Worker script or to assets directory` 并部署失败。
 
 ### 方式三：Dashboard 直接拖拽
 
@@ -106,11 +116,15 @@ npx wrangler pages deploy
 # 1) 轻量预览（无需安装依赖，模拟 Pages + /api）
 node tools/preview.mjs 8788
 
-# 2) 真实 Pages 运行时（workerd，与线上一致，含 _headers）
-npx wrangler pages dev --port 8788
+# 2) 真实 Pages 运行时（workerd，与线上一致，含 _headers / _routes.json）
+npx wrangler pages dev public --port 8788
 ```
 
 然后打开 <http://127.0.0.1:8788/>。
+
+> 仓库里没有 `wrangler.toml`（Git 集成不需要它），所以 `pages dev`
+> 必须显式带上 `public` 目录参数，否则会报
+> `Must specify a directory of static assets to serve`。
 
 > Windows 下如果 `wrangler pages dev` 报
 > `CreateDirectory: 拒绝访问; path = miniflare-email-store`，
@@ -118,21 +132,34 @@ npx wrangler pages dev --port 8788
 >
 > ```powershell
 > $env:TMPDIR="$PWD\.wrangler-runtime"; $env:TMP=$env:TMPDIR; $env:TEMP=$env:TMPDIR
-> npx wrangler pages dev --port 8788
+> npx wrangler pages dev public --port 8788
 > ```
 
 ### 部署前自检
 
 ```bash
-# 产物应该是 177 个文件、约 58.5 MB
+# 产物应该是 178 个文件、约 58.5 MB
 python tools/build.py --src ../genshin-album-work/raw --out public
 ```
 
 已确认符合 Pages 限制：
 
 - 单文件上限 25 MiB —— 最大文件 5.2 MB（背景音乐）✓
-- 单次部署文件数上限 20,000 —— 实际 177 个 ✓
+- 单次部署文件数上限 20,000 —— 实际 178 个 ✓
 - 单次部署体积上限 25 GiB —— 实际 58.5 MB ✓
+
+### 部署后验证
+
+```bash
+# 这两个都必须返回 JSON（retcode: 0），不能是 404
+curl https://<你的域名>/api/index
+curl https://<你的域名>/api/chapter/list
+```
+
+如果返回 404，说明 `functions/` 没有被构建，检查：
+1. 项目是不是建成了 Worker（`/index.html` 返回 307 就是 Worker）
+2. Root directory 是否留空
+3. Build command 是否误填了 `npx wrangler deploy`
 
 ---
 

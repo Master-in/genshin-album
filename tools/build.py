@@ -190,9 +190,22 @@ HEADERS = """\
 """
 
 
+# _routes.json: 只让 /api/* 调用 Pages Function，静态资源直接由 Pages 返回
+# （可省去 Functions 调用次数；不含此文件时所有请求都会先过 Function）
+ROUTES = """\
+{
+  "version": 1,
+  "include": ["/api/*"],
+  "exclude": []
+}
+"""
+
+
 def write_meta(out: str) -> None:
     with open(os.path.join(out, "_headers"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(HEADERS)
+    with open(os.path.join(out, "_routes.json"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(ROUTES)
 
 
 def main() -> int:
